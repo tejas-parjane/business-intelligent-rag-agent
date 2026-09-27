@@ -1,0 +1,130 @@
+# =============================================================================
+# BI RAG Agent :: local orchestration
+#
+#   docker compose up --build      start postgres + api
+#   docker compose run --rm migrate  apply schema + seed (also runs on api start)
+#   docker compose --profile tools run --rm ingest-docs
+# =============================================================================
+
+name: bi-rag
+
+x-app-env: &app-env
+  ENVIRONMENT: docker
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-bi_rag}
+  POSTGRES_USER: ${POSTGRES_USER:-bi_rag}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bi_rag_local_dev}
+  BUSINESS_SCHEMA: ${BUSINESS_SCHEMA:-business}
+  RAG_SCHEMA: ${RAG_SCHEMA:-rag}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in .env}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+  EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+
+services:
+  # ---------------------------------------------------------------- database
+  db:
+    # pgvector/pgvector:pg16 is PostgreSQL 16 with the extension preinstalled.
+    image: pgvector/pgvector:pg16
+    container_name: bi-rag-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bi_rag}
+      POSTGRES_USER: ${POSTGRES_USER:-bi_rag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bi_rag_local_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Applied only on first initialisation of an empty volume.
+      - ./sql/init_db.sql:/docker-entrypoint-initdb.d/10_init.sql:ro
+      - ./sql/seed_business.sql:/docker-entrypoint-initdb.d/20_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bi_rag} -d ${POSTGRES_DB:-bi_rag}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------- api
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: bi-rag-api
+    environment:
+      <<: *app-env
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ----------------------------------------------------- one-shot bootstrap job
+  # Applies schema + seed against the running db. The API also self-bootstraps on
+  # start; this exists so CI can wait for a deterministic, observable result.
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: bi-rag-migrate
+    environment:
+      <<: *app-env
+    command: ["bi-rag", "db", "init"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # -------------------------------------------------------------- tools profile
+  # `docker compose --profile tools run --rm <service>` performs one-off work.
+  ingest-docs:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    profiles: ["tools"]
+    environment:
+      <<: *app-env
+    volumes:
+      - ./data/docs:/srv/data/docs:ro
+    command: ["bi-rag", "ingest", "docs", "/srv/data/docs"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ingest-tables:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    profiles: ["tools"]
+    environment:
+      <<: *app-env
+    command: ["bi-rag", "ingest", "tables"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  evaluate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    profiles: ["tools"]
+    environment:
+      <<: *app-env
+    volumes:
+      - ./evals:/srv/evals:ro
+      - ./eval_results:/srv/eval_results
+    working_dir: /srv
+    command: ["bi-rag", "eval"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+    driver: local

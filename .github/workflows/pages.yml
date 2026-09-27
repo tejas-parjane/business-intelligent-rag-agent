@@ -1,0 +1,54 @@
+name: Deploy demo to GitHub Pages
+
+# Publishes the static client in web/ to GitHub Pages on every push to the
+# default branch. The API is deployed separately (see docs/DEPLOY.md); this
+# workflow only ships the frontend.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two deploys at once, and let a newer commit supersede an in-flight
+# one, so Pages always ends up serving the latest commit.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Check the client has no obvious breakage
+        run: |
+          # No build step exists, so the only real risk is a syntax error that
+          # would ship a blank page to the demo URL.
+          node --check web/app.js
+          node --check web/config.js
+          test -f web/index.html
+          test -f web/.nojekyll
+
+      - name: Upload static site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

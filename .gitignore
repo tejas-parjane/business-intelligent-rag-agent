@@ -1,0 +1,32 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.python-version
+
+# tooling
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# local data / artifacts
+# The sample corpus is tracked on purpose: it is the demo's content, and a fresh
+# deployment needs it in order to have anything to retrieve.
+data/*
+!data/docs/
+!data/docs/*.md
+*.log
+eval_results/

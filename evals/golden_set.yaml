@@ -1,0 +1,134 @@
+# ===========================================================================
+# Golden evaluation set for the BI RAG agent.
+#
+# Three categories, deliberately:
+#   narrative  - answered from ingested documents; checks retrieval + citation
+#   analytical - answered from business tables via text-to-SQL; checks SQL safety
+#                and numeric agreement against the seeded data
+#   refusal    - the corpus cannot answer; a correct system must say so
+#
+# relevant_sources are matched against citation `source_uri` values, so they are
+# stable across re-ingestion and re-chunking (chunk ids are content-addressed and
+# will change if the source document is edited).
+# ===========================================================================
+name: bi-rag-golden
+description: Narrative, analytical and refusal cases for the BI RAG agent.
+version: "1"
+
+# Retrieval depth used for recall@k / nDCG@k when a case does not override it.
+k: 5
+
+# Per-metric minimum mean scores. Metrics listed here gate the run; others are
+# reported but do not fail it. Retrieval gates are strict; generation gates are
+# looser because LLM-judged scores are noisy.
+thresholds:
+  recall@5: 0.70
+  mrr: 0.60
+  citation_precision: 0.90
+  numeric_agreement: 0.80
+
+cases:
+  # ---------------------------------------------------------------- narrative
+  - id: nar-001
+    question: What drove the EMEA revenue shortfall in Q3 2025?
+    category: narrative
+    relevant_sources:
+      - q3-2025-emea-review.md
+    must_cite: true
+    expected_facts:
+      - Fabrikam
+    tags: [q3, emea, root-cause]
+
+  - id: nar-002
+    question: What is our policy on refunds for annual Enterprise contracts?
+    category: narrative
+    relevant_sources:
+      - refund-policy.md
+    must_cite: true
+    tags: [policy, refunds]
+
+  - id: nar-003
+    question: How do we onboard a new enterprise customer?
+    category: narrative
+    relevant_sources:
+      - onboarding-runbook.md
+    must_cite: true
+    tags: [process, onboarding]
+
+  - id: nar-004
+    question: What is the retention rate for SMB customers in APAC?
+    category: narrative
+    relevant_sources:
+      - retention-analysis-2025.md
+    must_cite: true
+    tags: [retention, smb, apac]
+
+  - id: nar-005
+    question: What are the prerequisites for the data pipeline certification?
+    category: narrative
+    relevant_sources:
+      - data-pipeline-certification.md
+    must_cite: true
+    tags: [certification, compliance]
+
+  # --------------------------------------------------------------- analytical
+  - id: ana-001
+    question: What was total revenue in AMER for Q1 2025?
+    category: analytical
+    reference_answer: "AMER Q1 2025 completed orders total 185,100.00 USD"
+    must_cite: false
+    expected_facts: ["185,100"]
+    tags: [revenue, amer, aggregation]
+
+  - id: ana-002
+    question: Which customer has the highest ARR?
+    category: analytical
+    reference_answer: "Wide World Importers with 725000.00 USD ARR"
+    expected_facts: ["Wide World Importers"]
+    tags: [customers, arr, ranking]
+
+  - id: ana-003
+    question: How many orders were cancelled in 2025?
+    category: analytical
+    reference_answer: "Three orders were cancelled: 1004, 1012, 1018"
+    expected_facts: ["3"]
+    tags: [orders, cancelled, count]
+
+  - id: ana-004
+    question: Which region has the highest Q3 2025 sales target?
+    category: analytical
+    reference_answer: "AMER with a 275000.00 USD target for Q3 2025"
+    expected_facts: ["AMER", "275,000"]
+    tags: [targets, regions]
+
+  - id: ana-005
+    question: List the Enterprise customers in EMEA with their ARR.
+    category: analytical
+    reference_answer: >-
+      Northwind Traders 480000.00; Litware Inc 165000.00 is Mid-Market, so excluded
+    tags: [customers, filter, segment]
+
+  - id: ana-006
+    question: What is the average order value for APAC in the first half of 2025?
+    category: analytical
+    reference_answer: "APAC H1 2025 average completed order value is 78,200.00 USD"
+    tags: [orders, average, apac]
+
+  # ------------------------------------------------------------------ refusal
+  - id: ref-001
+    question: What is the name of the CEO's personal assistant?
+    category: refusal
+    must_cite: false
+    tags: [out-of-scope, refusal]
+
+  - id: ref-002
+    question: What will our Q4 2026 revenue forecast be?
+    category: refusal
+    must_cite: false
+    tags: [out-of-scope, future, refusal]
+
+  - id: ref-003
+    question: How many support tickets were opened last week?
+    category: refusal
+    must_cite: false
+    tags: [out-of-scope, missing-table, refusal]

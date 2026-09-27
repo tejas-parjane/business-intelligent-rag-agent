@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BI RAG Agent — cited answers over docs + SQL</title>
+    <meta
+      name="description"
+      content="Live demo: ask a business question and get a grounded, cited answer from documents and a SQL replica."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>%F0%9F%94%8D</text></svg>"
+    />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">◧</span>
+        <div>
+          <h1>BI RAG Agent</h1>
+          <p class="tagline">Grounded answers from your documents <em>and</em> your SQL replica</p>
+        </div>
+      </div>
+      <div class="status" id="status" data-state="unknown">
+        <span class="dot"></span>
+        <span id="status-text">checking…</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel" id="ask-panel">
+        <form id="ask-form" autocomplete="off">
+          <label class="sr-only" for="question">Ask a business question</label>
+          <textarea
+            id="question"
+            name="question"
+            rows="2"
+            maxlength="1000"
+            placeholder="e.g. Which EMEA customers have the highest refund rate?"
+            required
+          ></textarea>
+          <div class="controls">
+            <div class="chips" id="examples" aria-label="Example questions"></div>
+            <div class="actions">
+              <label class="toggle">
+                <input type="checkbox" id="include-debug" />
+                <span>show retrieval trace</span>
+              </label>
+              <button type="submit" id="ask-button">Ask</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section id="answer-area" aria-live="polite"></section>
+    </main>
+
+    <footer class="footer">
+      <details id="settings">
+        <summary>Connection settings</summary>
+        <div class="settings-body">
+          <label>
+            API base URL
+            <input type="url" id="api-base" placeholder="https://bi-rag-api.onrender.com" />
+          </label>
+          <p class="hint">
+            Saved in this browser. A trailing <code>/api/v1</code> is added automatically if missing.
+          </p>
+          <div class="settings-actions">
+            <button type="button" id="save-settings" class="ghost">Save &amp; re-check</button>
+            <button type="button" id="reset-settings" class="ghost">Reset to default</button>
+          </div>
+        </div>
+      </details>
+      <p class="build">
+        Backend: FastAPI · retrieval: hybrid vector + keyword · store: PostgreSQL + pgvector ·
+        SQL: allow-list guarded
+      </p>
+    </footer>
+
+    <script src="./config.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
