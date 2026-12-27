@@ -14,6 +14,21 @@ unstructured documents and a structured business replica, and cites its evidence
 - **Every query is traced.** Candidate chunks, scores, latency and token usage are
   persisted so a recall regression is diagnosable after the fact.
 
+## Live demos and branches
+
+| Branch | What it contains | Hosting |
+| --- | --- | --- |
+| `main` | This FastAPI + PostgreSQL/pgvector app with the static `web/` client | API on Render / Koyeb / Fly (see [docs/DEPLOY.md](docs/DEPLOY.md)); frontend published to GitHub Pages by `.github/workflows/pages.yml` |
+| `streamlit-demo` | The earlier self-contained Streamlit demo (`app.py`, `ui.py`, SQLite, governed SQL templates) | Streamlit Community Cloud: select branch `streamlit-demo`, main file `app.py` for `https://business-intelligent-rag-agent.streamlit.app` |
+| `backup-main-2026-12-27` | Snapshot of the original GitHub `main` before this project replaced it | Archive / recovery only |
+
+`main` is the primary codebase and matches this README. The Streamlit demo is kept
+on its own branch so the free hosted demo keeps working without inheriting the
+PostgreSQL/pgvector requirements of `main`. To point Streamlit Community Cloud at
+it, open the app's settings, set **Branch** to `streamlit-demo` and **Main file
+path** to `app.py`, then redeploy. It uses the branch's light `requirements.txt`
+and runs without an API key or a separate database.
+
 ## Architecture
 
 ```
@@ -283,6 +298,9 @@ To try the client locally, set `apiBase` to `http://localhost:8000` in
 
 No API key is needed in the browser for a read-only demo, and none should be
 committed: `web/config.js` ships to a public URL.
+
+The separate Streamlit demo is hosted from the `streamlit-demo` branch; see
+[Live demos and branches](#live-demos-and-branches).
 
 ## Layout
 
