@@ -79,8 +79,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     yield
 
+    from app.sql.executor import dispose_readonly_engine
+
     dispose_engine()
     dispose_sync_engine()
+    dispose_readonly_engine()
     reset_store_cache()
     log.info("app.shutdown")
 

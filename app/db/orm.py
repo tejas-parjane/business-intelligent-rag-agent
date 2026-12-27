@@ -166,7 +166,9 @@ class QueryLog(Base):
     prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     model: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    user: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Mapped to user_name because `user` is reserved in PostgreSQL 18; the
+    # Python-facing attribute stays `user` so callers are unaffected.
+    user: Mapped[str | None] = mapped_column("user_name", String(128), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True

@@ -160,6 +160,67 @@ def test_alias_does_not_look_like_a_table() -> None:
     assert report.tables == ["business.orders"]
 
 
+# --------------------------------------------------------------------------- #
+# the statement handed back must be the real one
+# --------------------------------------------------------------------------- #
+# The guard scans a copy with comments and string literals blanked out, so a
+# forbidden keyword inside a literal cannot be smuggled past it. That mask is
+# for inspection only: returning it as the executable statement silently turns
+# every literal into spaces, so `status = 'cancelled'` runs as
+# `status = '         '`, matches no rows and reports a confident zero.
+@pytest.mark.parametrize(
+    ("label", "sql", "must_contain"),
+    [
+        (
+            "single_literal",
+            "SELECT * FROM business.orders WHERE status = 'cancelled' LIMIT 1",
+            "'cancelled'",
+        ),
+        (
+            "two_literals",
+            "SELECT * FROM business.orders WHERE status = 'cancelled' AND region <> 'APAC' LIMIT 1",
+            "'cancelled'",
+        ),
+        (
+            "date_literal",
+            "SELECT * FROM business.orders WHERE order_date >= '2025-01-01' LIMIT 1",
+            "'2025-01-01'",
+        ),
+        (
+            "like_pattern",
+            "SELECT * FROM business.customers WHERE name LIKE '%acme%' LIMIT 1",
+            "'%acme%'",
+        ),
+    ],
+    ids=["single_literal", "two_literals", "date_literal", "like_pattern"],
+)
+def test_returned_statement_preserves_string_literals(
+    label: str, sql: str, must_contain: str
+) -> None:
+    report = validate_sql(sql)
+    assert report.ok, f"{label!r} was rejected: {report.reason}"
+    assert must_contain in report.statements[0], (
+        f"{label!r}: the guard returned its literal-stripped mask instead of the "
+        f"original statement; got {report.statements[0]!r}"
+    )
+
+
+def test_masked_scan_still_ignores_keywords_inside_literals() -> None:
+    """Blanking literals for inspection must not weaken the keyword scan."""
+    report = validate_sql(
+        "SELECT * FROM business.orders WHERE status = 'DROP TABLE business.orders' LIMIT 1"
+    )
+    assert report.ok, "a keyword inside a string literal is data, not a statement"
+    assert "'DROP TABLE business.orders'" in report.statements[0]
+
+
+def test_trailing_semicolon_stripped_but_literals_intact() -> None:
+    report = validate_sql("SELECT * FROM business.orders WHERE status = 'paid' LIMIT 1;")
+    assert report.ok
+    assert report.statements[0].endswith("LIMIT 1")
+    assert "status = 'paid'" in report.statements[0]
+
+
 def test_raise_for_status_raises() -> None:
     with pytest.raises(SqlRejected):
         validate_sql("DELETE FROM business.orders").raise_for_status()
@@ -190,6 +251,31 @@ def test_enforce_limit_appends_a_bounded_limit() -> None:
 def test_enforce_limit_does_not_double_up() -> None:
     out = enforce_limit("SELECT * FROM business.orders LIMIT 3", max_rows=25)
     assert out.upper().count("LIMIT") == 1
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected_tail"),
+    [
+        ("SELECT * FROM business.orders LIMIT %(n)s", "LIMIT 25;"),
+        ("SELECT * FROM business.orders LIMIT ALL", "LIMIT 25;"),
+        ("SELECT * FROM business.orders LIMIT 100", "LIMIT 25;"),
+        (
+            "SELECT order_id FROM business.orders LIMIT 5 UNION SELECT order_id FROM business.orders LIMIT 100",
+            "LIMIT 5 UNION SELECT order_id FROM business.orders LIMIT 25;",
+        ),
+    ],
+    ids=["bind_param", "limit_all", "over_max", "union_second_branch"],
+)
+def test_enforce_limit_replaces_unbounded_or_over_limit_tail(sql: str, expected_tail: str) -> None:
+    out = enforce_limit(sql, max_rows=25)
+    assert out.endswith(expected_tail)
+    assert out.upper().count("LIMIT") == sql.upper().count("LIMIT")
+
+
+def test_enforce_limit_ignores_limit_word_inside_a_literal() -> None:
+    sql = "SELECT 'limit not a clause' AS note FROM business.orders WHERE status = 'paid'"
+    out = enforce_limit(sql, max_rows=25)
+    assert out == f"{sql} LIMIT 25;"
 
 
 def test_string_literal_cannot_smuggle_a_keyword() -> None:

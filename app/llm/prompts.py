@@ -76,15 +76,21 @@ Respond with JSON only, in exactly this shape:
 
 
 def build_sql_prompt() -> ChatPromptTemplate:
-    from app.config import get_settings
+    """Build the text-to-SQL prompt.
 
-    settings = get_settings()
+    ``SQL_SYSTEM`` is returned *unformatted*. Every ``{placeholder}`` in it is
+    resolved in a single ``str.format`` pass by the caller, which is what keeps
+    the ``{{"sql": ...}}`` example above as literal JSON braces. Pre-formatting
+    the system message here would unescape those braces, and the caller's pass
+    would then parse ``{"sql": ...}`` as a field reference and raise
+    ``KeyError: '"sql"'``.
+
+    Callers must therefore supply ``schema``, ``max_rows``, ``catalog`` and
+    ``question`` together.
+    """
     return ChatPromptTemplate.from_messages(
         [
-            (
-                "system",
-                SQL_SYSTEM.format(schema=settings.business_schema, max_rows=settings.sql_max_rows),
-            ),
+            ("system", SQL_SYSTEM),
             ("human", "Catalog:\n{catalog}\n\nQuestion: {question}"),
         ]
     )

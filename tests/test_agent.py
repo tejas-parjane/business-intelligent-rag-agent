@@ -51,6 +51,17 @@ def test_agent_graph_compiles() -> None:
     assert graph is not None
 
 
+def test_no_sql_flag_hides_the_sql_tool() -> None:
+    from app.agent.tools import build_tools
+
+    names = {tool.name for tool in build_tools(allow_sql=False)}
+    assert names == {"search_documents"}
+    assert {tool.name for tool in build_tools(allow_sql=True)} == {
+        "search_documents",
+        "query_business_data",
+    }
+
+
 def test_citation_ids_follow_retrieval_order(sample_chunks) -> None:
     from app.agent.citations import build_citations
 

@@ -58,7 +58,9 @@ def _write_provenance(session, meta, chunks: list[TextChunk]) -> None:
     existing = session.get(Document, document_id)
     if existing is None:
         # Same URI, new content -> the old row (with a different id) is removed.
-        session.scalar(
+        # execute(), not scalar(): a DELETE returns no rows, so asking for a
+        # scalar would raise ResourceClosedError.
+        session.execute(
             delete(Document).where(
                 Document.source_uri == meta.source_uri, Document.id != document_id
             )

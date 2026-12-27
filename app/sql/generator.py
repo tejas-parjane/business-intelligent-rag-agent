@@ -26,6 +26,28 @@ from app.sql.guard import validate_sql
 _JSON_BLOCK = re.compile(r"```(?:json)?\s*(?P<body>\{.*?})\s*```", re.DOTALL)
 _BARE_JSON = re.compile(r"\{.*\}", re.DOTALL)
 _SQL_FENCE = re.compile(r"```(?:sql)?\s*(?P<body>.*?)```", re.DOTALL | re.IGNORECASE)
+# A backslash that does not begin a legal JSON escape. Models routinely emit
+# \' around SQL string literals, which is invalid JSON.
+_ILLEGAL_ESCAPE = re.compile(r"\\(?![\"\\/bfnrtu])")
+
+
+def _loads_lenient(body: str) -> Any:
+    """``json.loads`` that tolerates the invalid escapes LLMs emit.
+
+    Wrapping SQL literals as ``status = \\'cancelled\\'`` makes the payload
+    invalid JSON, and a strict parse throws the whole response away. Dropping
+    the backslash of any escape outside the legal JSON set restores ``'`` while
+    leaving ``\\n`` and ``\\uXXXX`` intact. Returns ``None`` if it still will not
+    parse, so the caller can fall back rather than crash.
+    """
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError:
+        pass
+    try:
+        return json.loads(_ILLEGAL_ESCAPE.sub("", body))
+    except json.JSONDecodeError:
+        return None
 
 
 def extract_sql_and_explanation(raw: str) -> tuple[str | None, str | None]:
@@ -40,10 +62,7 @@ def extract_sql_and_explanation(raw: str) -> tuple[str | None, str | None]:
 
     match = _JSON_BLOCK.search(text) or _BARE_JSON.search(text)
     if match:
-        try:
-            payload = json.loads(match.group("body") if match.lastindex else match.group(0))
-        except json.JSONDecodeError:
-            payload = None
+        payload = _loads_lenient(match.group("body") if match.lastindex else match.group(0))
         if isinstance(payload, dict):
             sql = payload.get("sql")
             return (sql.strip() if isinstance(sql, str) and sql.strip() else None), payload.get(
@@ -51,7 +70,9 @@ def extract_sql_and_explanation(raw: str) -> tuple[str | None, str | None]:
             )
 
     fenced = _SQL_FENCE.search(text)
-    if fenced:
+    # Never hand a JSON envelope to the executor as if it were a query: an
+    # unparseable response must fail the guard, not become a statement.
+    if fenced and not fenced.group("body").lstrip().startswith(("{", "json")):
         return fenced.group("body").strip(), None
 
     if re.match(r"(?is)^\s*(select|with)\b", text):
@@ -104,7 +125,18 @@ async def generate_sql(
     if conversation_hint:
         question_block = f"{question}\n\nResolved context: {conversation_hint}"
 
-    messages = [HumanMessage(content=prompt.format(catalog=catalog_text, question=question_block))]
+    # One format pass resolves every placeholder across both messages, so the
+    # {{...}} JSON example in SQL_SYSTEM survives as literal braces.
+    messages = [
+        HumanMessage(
+            content=prompt.format(
+                schema=settings.business_schema,
+                max_rows=settings.sql_max_rows,
+                catalog=catalog_text,
+                question=question_block,
+            )
+        )
+    ]
     response = await get_sql_model().ainvoke(messages)
     raw = response.content if hasattr(response, "content") else str(response)
     if isinstance(raw, list):  # some providers return content blocks

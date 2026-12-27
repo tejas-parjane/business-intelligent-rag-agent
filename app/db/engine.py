@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -40,6 +40,10 @@ def get_engine() -> Engine:
     global _async_engine, _async_sessionmaker
     if _async_engine is None:
         settings = get_settings()
+        # No search_path hook here: the ORM metadata is bound to the RAG schema
+        # (`MetaData(schema=...)`), so every statement it emits is already
+        # qualified. Only langchain's sync engine needs the steer, because it
+        # creates its collection tables with unqualified names.
         _async_engine = create_engine(
             settings.sqlalchemy_dsn,
             echo=settings.db_echo,
@@ -92,18 +96,42 @@ _sync_engine: Engine | None = None
 _sync_lock = threading.Lock()
 
 
-def get_sync_engine() -> Engine:
-    """Sync engine whose connections default to the ``rag`` search_path.
+def _install_search_path(engine: Engine, schema: str) -> Engine:
+    """Put ``schema`` first on ``search_path`` for every transaction.
 
     ``langchain_postgres`` creates its collection tables with unqualified names,
-    so steering ``search_path`` is what keeps pgvector tables inside ``rag``.
+    so the search path is what keeps pgvector tables inside ``rag``.
+
+    This is done with ``SET LOCAL`` at transaction begin rather than a
+    ``-csearch_path`` startup option. Neon and other PgBouncer-based pooled
+    endpoints reject startup parameters outright::
+
+        ERROR: unsupported startup parameter in options: search_path
+        Please use unpooled connection or remove this parameter from the
+        startup package.
+
+    Transaction pooling hands each transaction to whichever backend connection
+    is free, so a session-level setting would be lost. ``SET LOCAL`` travels
+    with the transaction and is therefore correct on plain Postgres and through
+    a pooler alike, which is why there is no configuration switch.
     """
+    statement = f"SET LOCAL search_path TO {schema}, public"
+
+    @event.listens_for(engine, "begin")
+    def _set_search_path(conn: Connection) -> None:  # pragma: no cover - driver hook
+        conn.exec_driver_sql(statement)
+
+    return engine
+
+
+def get_sync_engine() -> Engine:
+    """Sync engine whose transactions default to the ``rag`` search_path."""
     global _sync_engine
     if _sync_engine is None:
         with _sync_lock:
             if _sync_engine is None:
                 settings = get_settings()
-                _sync_engine = create_engine(
+                engine = create_engine(
                     settings.psycopg_dsn,
                     echo=settings.db_echo,
                     pool_pre_ping=True,
@@ -111,11 +139,11 @@ def get_sync_engine() -> Engine:
                     max_overflow=max(1, settings.postgres_pool_max - settings.postgres_pool_min),
                     pool_timeout=settings.db_connect_timeout_seconds,
                     connect_args={
-                        "options": f"-csearch_path={settings.rag_schema},public",
                         "connect_timeout": settings.db_connect_timeout_seconds,
                         "application_name": "bi-rag",
                     },
                 )
+                _sync_engine = _install_search_path(engine, settings.rag_schema)
     return _sync_engine
 
 
@@ -155,8 +183,10 @@ def run_init_sql(settings: Settings | None = None) -> None:
     )
     # psycopg3 cannot execute multiple statements in one execute() call; split on
     # top-level semicolons while respecting $$ quoted function bodies and comments.
-    for statement in split_sql_statements(sql):
-        with get_sync_engine().begin() as conn:
+    # One transaction for the whole bootstrap: a failure mid-script must not
+    # leave half of the schema applied.
+    with get_sync_engine().begin() as conn:
+        for statement in split_sql_statements(sql):
             conn.exec_driver_sql(statement)
 
 

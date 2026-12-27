@@ -100,12 +100,36 @@ CREATE TABLE IF NOT EXISTS {{RAG_SCHEMA}}.query_log (
     prompt_tokens     integer       NOT NULL DEFAULT 0,
     completion_tokens integer       NOT NULL DEFAULT 0,
     model             varchar(128),
-    user              varchar(128),
+    -- Named user_name, not user: `USER` became a reserved word in PostgreSQL 18
+    -- (Neon), where an unquoted `user` column fails to parse. The Python
+    -- attribute is still `user`; the ORM maps it to this column.
+    user_name         varchar(128),
     error             text,
     created_at        timestamptz  NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_query_log_created_at ON {{RAG_SCHEMA}}.query_log (created_at);
 CREATE INDEX IF NOT EXISTS ix_query_log_strategy   ON {{RAG_SCHEMA}}.query_log (strategy);
+
+-- Migrate pre-existing deployments whose query_log still has the old `user`
+-- column (reserved in PostgreSQL 18). CREATE TABLE IF NOT EXISTS above is a
+-- no-op for them, so rename in place. The DO block is idempotent: no-op when
+-- the column is already `user_name`.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = '{{RAG_SCHEMA}}'
+          AND table_name = 'query_log'
+          AND column_name = 'user'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = '{{RAG_SCHEMA}}'
+          AND table_name = 'query_log'
+          AND column_name = 'user_name'
+    ) THEN
+        ALTER TABLE {{RAG_SCHEMA}}.query_log RENAME COLUMN "user" TO user_name;
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS {{RAG_SCHEMA}}.retrieval_event (
     id            serial PRIMARY KEY,

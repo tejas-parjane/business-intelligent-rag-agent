@@ -266,7 +266,7 @@ async def retrieve(
             )
         except Exception as exc:
             vector_error = f"{type(exc).__name__}: {exc}"
-            if source_kinds is None and source_kinds != [SourceKind.TABLE]:
+            if source_kinds is None:
                 try:
                     vector_hits = await asyncio.to_thread(
                         _vector_search_sync, query, pool, vectordb.COLLECTION_TABLES, filters

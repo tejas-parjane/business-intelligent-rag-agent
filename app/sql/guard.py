@@ -326,15 +326,24 @@ def validate_sql(sql: str, *, require_limit: bool = True, max_rows: int = 200) -
         return GuardReport(ok=False, reason="empty statement")
 
     masked = _strip_literals_and_comments(sql)
-    statements = _split_statements(masked)
-    if not statements:
+    # The mask is for *inspection* only. Splitting the original alongside it lets
+    # every safety check run against the mask while still handing the caller the
+    # real text: returning the masked copy would blank out string literals and
+    # make the executed statement compare against spaces (e.g. status = '   ').
+    masked_statements = _split_statements(masked)
+    real_statements = _split_statements(sql)
+    if not masked_statements:
         return GuardReport(ok=False, reason="no SQL statement found")
-    if len(statements) > 1:
-        return GuardReport(ok=False, reason=f"expected 1 statement, got {len(statements)}")
+    if len(masked_statements) > 1:
+        return GuardReport(ok=False, reason=f"expected 1 statement, got {len(masked_statements)}")
+    if len(real_statements) != len(masked_statements):
+        return GuardReport(ok=False, reason="could not align statement with its masked form")
 
-    statement = statements[0]
-    stripped = statement.strip().rstrip(";").strip()
-    if not stripped:
+    # Guard checks read the masked form...
+    stripped = masked_statements[0].strip().rstrip(";").strip()
+    # ...but the caller executes the original, literals intact.
+    executable = real_statements[0].strip().rstrip(";").strip()
+    if not stripped or not executable:
         return GuardReport(ok=False, reason="empty statement")
 
     head = re.match(r"(?is)^(?:select|with)\b", stripped)
@@ -400,18 +409,27 @@ def validate_sql(sql: str, *, require_limit: bool = True, max_rows: int = 200) -
         if arg.isdigit() and int(arg) > max_rows:
             return GuardReport(ok=False, reason=f"LIMIT exceeds the maximum of {max_rows} rows")
 
-    return GuardReport(ok=True, statements=[stripped], tables=sorted(set(cleaned_tables)))
+    return GuardReport(ok=True, statements=[executable], tables=sorted(set(cleaned_tables)))
 
 
 def enforce_limit(sql: str, max_rows: int) -> str:
-    """Append/replace a LIMIT so results can never exceed ``max_rows``."""
+    """Append/replace the final LIMIT so results can never exceed ``max_rows``.
+
+    The guard allows a bind-parameter LIMIT in validated statements, so a purely
+    numeric replacement would miss it and append a second LIMIT, producing
+    invalid SQL. Replace any final LIMIT argument that is not a bounded integer
+    literal instead. Literals and comments are masked only to *locate* the
+    keyword; the returned statement keeps the original text intact.
+    """
     stripped = sql.strip().rstrip(";").strip()
-    match = re.search(r"(?i)\blimit\s+(\d+)\s*$", stripped)
-    if match:
-        current = int(match.group(1))
-        if current > max_rows:
-            return f"{stripped[: match.start()].rstrip()} LIMIT {max_rows}"
-        return f"{stripped};"
+    masked = _strip_literals_and_comments(stripped)
+    matches = list(re.finditer(r"(?i)\blimit\b", masked))
+    if matches:
+        last = matches[-1]
+        arg = stripped[last.end() :].strip().rstrip(";").strip()
+        if arg.isdigit() and int(arg) <= max_rows:
+            return f"{stripped};"
+        return f"{stripped[: last.start()].rstrip()} LIMIT {max_rows};"
     return f"{stripped} LIMIT {max_rows};"
 
 

@@ -180,20 +180,26 @@ async def _query_business_data(question: str) -> str:
 # --------------------------------------------------------------------------- #
 def build_tools(*, allow_sql: bool = True) -> list[StructuredTool]:
     set_tool_context(allow_sql=allow_sql)
-    return [
+    tools = [
         StructuredTool.from_function(
             func=None,
             coroutine=_search_documents,
             name="search_documents",
             description=_search_documents.__doc__,
-        ),
-        StructuredTool.from_function(
-            func=None,
-            coroutine=_query_business_data,
-            name="query_business_data",
-            description=_query_business_data.__doc__,
-        ),
+        )
     ]
+    if allow_sql:
+        # When SQL is disabled, do not even advertise the tool to the model;
+        # hiding it is more reliable than relying on a runtime refusal message.
+        tools.append(
+            StructuredTool.from_function(
+                func=None,
+                coroutine=_query_business_data,
+                name="query_business_data",
+                description=_query_business_data.__doc__,
+            )
+        )
+    return tools
 
 
 def tool_usage_summary() -> dict[str, int]:

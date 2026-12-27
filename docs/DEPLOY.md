@@ -23,8 +23,10 @@ DATABASE_URL=postgresql+psycopg://USER:PASSWORD@ep-xxx.region.aws.neon.tech/neon
 Use the *pooled* host (`-pooler.`), not the direct one, on a free tier.
 
 The API runs `sql/init_db.sql` on startup when it can reach the database, so
-`make db-init` is optional in a hosted environment. Run it manually if you
-prefer to see failures loudly:
+`make db-init` is optional in a hosted environment. The bootstrap also migrates
+an existing `query_log.user` column to `user_name` (required on PostgreSQL 18,
+where `USER` is reserved). Run `db-init` manually if you prefer to see failures
+loudly:
 
 ```bash
 python -m app db init

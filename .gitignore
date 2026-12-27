@@ -15,6 +15,7 @@ venv/
 .python-version
 
 # tooling
+.vscode/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
