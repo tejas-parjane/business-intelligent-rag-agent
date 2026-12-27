@@ -1,13 +1,14 @@
 /**
- * Edit this file to point the demo at your deployed API, then commit.
- * GitHub Actions republishes the site on every push to the default branch.
+ * On Vercel, web/ and the FastAPI service share one origin, so no API URL
+ * needs to be hardcoded here. For a separate API (GitHub Pages, local dev),
+ * override it in the browser's "Connection settings" panel or with ?api=...
  *
  * A read-only demo backend needs no API key here: the key is only required for
  * ingest/admin endpoints, which a read-only deployment does not expose.
  */
 window.BI_RAG_CONFIG = {
   // Origin of the deployed FastAPI service. No trailing /api/v1 needed.
-  apiBase: "https://bi-rag-api.onrender.com",
+  apiBase: window.location.origin,
 
   // Optional shared token. Leave empty for a read-only demo. Never commit a
   // write-capable key to a public repository.

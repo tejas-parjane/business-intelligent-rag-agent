@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     postgres_pool_min: int = 1
     postgres_pool_max: int = 10
     db_echo: bool = False
+    # Serverless cold starts run the ASGI lifespan on every new instance. Skip
+    # the startup connectivity probe and schema bootstrap there, and run
+    # `bi-rag db init` once against the database instead.
+    skip_db_bootstrap: bool = False
     # Without an explicit TCP connect timeout, a black-holed database (or a
     # paused free-tier instance) blocks a request for minutes. Every database
     # touch point is bounded so a dead database degrades fast instead of

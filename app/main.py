@@ -63,7 +63,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The probe is a synchronous psycopg call, so it is offloaded to a worker
     # thread: running it inline would block the event loop and make the port
     # refuse connections until the connect timeout expires.
-    if settings.environment != "test":
+    if settings.environment != "test" and not settings.skip_db_bootstrap:
         try:
             ok, detail = await asyncio.to_thread(check_connection, settings)
         except Exception as exc:  # pragma: no cover - defensive

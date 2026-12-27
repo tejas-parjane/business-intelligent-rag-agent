@@ -23,6 +23,10 @@ venv/
 coverage.xml
 htmlcov/
 
+# deployment build artifacts
+.vercel/
+public/
+
 # local data / artifacts
 # The sample corpus is tracked on purpose: it is the demo's content, and a fresh
 # deployment needs it in order to have anything to retrieve.

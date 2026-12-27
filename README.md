@@ -16,9 +16,13 @@ unstructured documents and a structured business replica, and cites its evidence
 
 ## Hosting
 
-`main` is the only branch and matches this README. The FastAPI service runs on
-Render / Koyeb / Fly (see [docs/DEPLOY.md](docs/DEPLOY.md)), and the static
-`web/` client is published to GitHub Pages by `.github/workflows/pages.yml`.
+`main` is the only branch and matches this README. Two supported deployments:
+
+- **Vercel + Neon (single URL):** `web/` and the FastAPI ASGI app run together
+  on Vercel, backed by Neon Postgres + pgvector. See [docs/VERCEL.md](docs/VERCEL.md).
+- **Render / Koyeb / Fly + GitHub Pages:** a long-lived FastAPI service with
+  the static `web/` client published by `.github/workflows/pages.yml`. See
+  [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Architecture
 
@@ -270,22 +274,24 @@ annotations lazily; after changing a type alias, restart the process.
 
 ## Frontend demo
 
-`web/` is a dependency-free static client published to GitHub Pages by
-`.github/workflows/pages.yml`. There is no build step, so it is served as-is.
+`web/` is a dependency-free static client. `.github/workflows/pages.yml`
+publishes it to GitHub Pages as-is; on Vercel, `scripts/vercel_build.py` copies
+it into `public/` so the CDN serves it alongside the API.
 
-Point it at a backend by editing `apiBase` in `web/config.js`, or let a visitor
-override it at runtime via the "Connection settings" panel or an `?api=` query
-string. It renders answers with citations and handles the states a public
-deployment actually hits: rate limiting, an unhealthy database, and a sleeping
-free-tier host.
+On Vercel the client and API share one origin, so `apiBase` defaults to
+`window.location.origin`. For a separate API (GitHub Pages or local dev),
+override it in the "Connection settings" panel or with an `?api=` query string.
+It renders answers with citations and handles the states a public deployment
+actually hits: rate limiting, an unhealthy database, and a sleeping free-tier
+host.
 
 ```bash
 python -m app serve      # API on :8000, docs at /docs
 ```
 
-To try the client locally, set `apiBase` to `http://localhost:8000` in
-`web/config.js` and open `web/index.html`. Full deployment steps are in
-[docs/DEPLOY.md](docs/DEPLOY.md).
+To try the client locally, open `web/index.html?api=http://localhost:8000`
+while `python -m app serve` is running. Deployment steps are in
+[docs/VERCEL.md](docs/VERCEL.md) and [docs/DEPLOY.md](docs/DEPLOY.md).
 
 No API key is needed in the browser for a read-only demo, and none should be
 committed: `web/config.js` ships to a public URL.
