@@ -50,6 +50,7 @@ ENVIRONMENT=prod
 DEMO_READ_ONLY=true
 DATABASE_URL=postgresql+psycopg://USER:PASS@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require
 SKIP_DB_BOOTSTRAP=true
+SERVE_WEB_UI=true
 
 OPENAI_BASE_URL=https://openrouter.ai/api/v1
 OPENAI_API_KEY=sk-or-v1-...
@@ -75,6 +76,9 @@ Why the serverless-specific values matter:
 - **`SKIP_DB_BOOTSTRAP=true`** — the ASGI lifespan runs on every cold start.
   Skipping the startup connectivity probe and `run_init_sql()` avoids re-applying
   the schema on each instance; you already seeded the database in step 1.
+- **`SERVE_WEB_UI=true`** — mounts `web/` inside FastAPI as a fallback, so `/`,
+  `/index.html`, `/app.js`, `/styles.css` and `/config.js` work even if the
+  `public/` CDN build step was skipped or overridden in the Vercel dashboard.
 - **`POSTGRES_POOL_MAX=3`** — each serverless instance holds its own cached
   connection pools. Keep them small so a busy demo stays under Neon's free-tier
   connection limit. Always use the pooled `-pooler.` host.

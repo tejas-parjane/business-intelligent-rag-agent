@@ -11,6 +11,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request, status
@@ -18,6 +19,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.staticfiles import StaticFiles
 
 from app.api.router import api_router, mount_write_routers
 from app.config import Settings, get_settings
@@ -25,6 +27,8 @@ from app.db.engine import check_connection, dispose_engine, dispose_sync_engine,
 from app.db.vector import reset_store_cache
 from app.models.domain import new_id
 from app.obs.logging import configure_logging, log
+
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 
 DESCRIPTION = """
 Retrieval-augmented analytics over a document corpus and a business SQL replica.
@@ -196,15 +200,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     else:
         mount_write_routers(app, prefix=settings.api_prefix)
 
-    @app.get("/", include_in_schema=False)
-    async def root() -> dict[str, str]:
-        return {
-            "service": settings.app_name,
-            "version": settings.app_version,
-            "docs": "/docs",
-            "health": f"{settings.api_prefix}/health",
-            "mode": "read-only" if settings.demo_read_only else "read-write",
-        }
+    if settings.serve_web_ui and WEB_DIR.is_dir():
+        # Mounted last so every API route, /docs and /openapi.json win first.
+        # On Vercel, top-level middleware keeps the mount inside the function,
+        # which guarantees the UI works even if public/ was not built.
+        app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+    else:
+
+        @app.get("/", include_in_schema=False)
+        async def root() -> dict[str, str]:
+            return {
+                "service": settings.app_name,
+                "version": settings.app_version,
+                "docs": "/docs",
+                "health": f"{settings.api_prefix}/health",
+                "mode": "read-only" if settings.demo_read_only else "read-write",
+            }
 
     return app
 

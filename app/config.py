@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # the startup connectivity probe and schema bootstrap there, and run
     # `bi-rag db init` once against the database instead.
     skip_db_bootstrap: bool = False
+    # Serve the static client in web/ from the FastAPI app itself. Set this on
+    # platforms like Vercel so the UI works even if the CDN build step that
+    # populates public/ did not run.
+    serve_web_ui: bool = False
     # Without an explicit TCP connect timeout, a black-holed database (or a
     # paused free-tier instance) blocks a request for minutes. Every database
     # touch point is bounded so a dead database degrades fast instead of

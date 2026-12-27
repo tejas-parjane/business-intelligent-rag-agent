@@ -64,3 +64,18 @@ def test_skip_db_bootstrap_is_off_by_default_and_env_configurable(
 def test_web_client_defaults_to_same_origin() -> None:
     config = (ROOT / "web" / "config.js").read_text(encoding="utf-8")
     assert "apiBase: window.location.origin" in config
+
+
+def test_serve_web_ui_exposes_the_client_without_shadowing_the_api() -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    app = create_app(Settings(environment="test", openai_api_key="sk-test", serve_web_ui=True))
+    with TestClient(app) as client:
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "<!DOCTYPE html>" in home.text
+        assert client.get("/app.js").status_code == 200
+        assert client.get("/config.js").status_code == 200
+        assert client.get("/api/v1/health/live").json()["status"] == "ok"
