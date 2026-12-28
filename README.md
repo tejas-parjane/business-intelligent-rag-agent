@@ -283,9 +283,22 @@ it into `public/` so the CDN serves it alongside the API.
 On Vercel the client and API share one origin, so `apiBase` defaults to
 `window.location.origin`. For a separate API (GitHub Pages or local dev),
 override it in the "Connection settings" panel or with an `?api=` query string.
-It renders answers with citations and handles the states a public deployment
-actually hits: rate limiting, an unhealthy database, and a sleeping free-tier
-host.
+It is a small BI workspace rather than a plain chat box:
+
+- **Ask Workspace:** retrieval presets (Auto Agent, Documents, Business Tables,
+  Vector Only, Keyword Only) over `source_kinds`, `allow_sql`, `alpha` and `top_k`,
+  with categorized example questions covering SQL, policy docs, cross-source
+  synthesis and guardrail refusals.
+- **Answer / SQL & Data / Retrieval Trace tabs:** rendered Markdown with clickable
+  `[Cn]` citation chips linked to evidence cards, executed SQL with result tables
+  and bar charts (from `debug.sql_results` when `include_debug=true`), and live
+  per-candidate retrieval scores from `/api/v1/traces/{trace_id}`. Reports export
+  as Markdown.
+- **Analytics & Traces view:** live grounded/refusal/SQL rates, latency and strategy
+  mix from `/api/v1/traces/metrics`, plus a clickable query log and trace inspector.
+
+It still handles the states a public deployment actually hits: rate limiting,
+an unhealthy database, and a sleeping free-tier host.
 
 ```bash
 python -m app serve      # API on :8000, docs at /docs
@@ -313,7 +326,7 @@ app/
   eval/                dataset, metrics, runner
   api/                 FastAPI routes
   cli.py               Typer CLI
-web/                   static GitHub Pages client
+web/                   static BI workspace client (Vercel + GitHub Pages)
 docs/DEPLOY.md         live demo deployment
 sql/                   schema bootstrap and fixtures
 evals/golden_set.yaml  labelled evaluation cases

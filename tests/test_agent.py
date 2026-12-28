@@ -181,6 +181,47 @@ def test_render_context_and_attach_citations_agree_on_ids() -> None:
     assert "[C1]" in cleaned and "[C2]" in cleaned
 
 
+def test_sql_results_json_serializes_rows_and_caps_payload() -> None:
+    """Debug SQL results must be JSON-safe (Decimal/datetime) and row-capped."""
+    import json
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from app.agent.tools import reset_context, set_tool_context, sql_results_json
+    from app.models.domain import SqlResult
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    rows = [
+        {"region": "EMEA", "revenue": Decimal("12.50"), "created_at": now, "note": None}
+        for _ in range(60)
+    ]
+    try:
+        set_tool_context(
+            sql_results=[
+                SqlResult(
+                    question="q",
+                    sql="SELECT region, revenue FROM orders LIMIT 200",
+                    columns=["region", "revenue", "created_at", "note"],
+                    rows=rows,
+                    row_count=60,
+                    duration_ms=12,
+                    truncated=True,
+                )
+            ]
+        )
+        out = sql_results_json()
+        assert len(out) == 1
+        assert len(out[0]["rows"]) == 50
+        first = out[0]["rows"][0]
+        assert first["revenue"] == 12.5 and isinstance(first["revenue"], float)
+        assert isinstance(first["created_at"], str)
+        assert first["note"] is None
+        assert out[0]["row_count"] == 60
+        json.dumps(out)  # must not raise TypeError
+    finally:
+        reset_context()
+
+
 def test_context_block_tolerates_empty_facts() -> None:
     from app.llm.prompts import CONTEXT_BLOCK_TEMPLATE
 

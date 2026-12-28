@@ -3,82 +3,284 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>BI RAG Agent — cited answers over docs + SQL</title>
+    <title>BI RAG Agent — Intelligence Workspace</title>
     <meta
       name="description"
-      content="Live demo: ask a business question and get a grounded, cited answer from documents and a SQL replica."
+      content="Business intelligence workspace: hybrid document retrieval, guarded text-to-SQL, cited evidence and live retrieval traces over PostgreSQL + pgvector."
     />
     <link rel="stylesheet" href="./styles.css" />
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>%F0%9F%94%8D</text></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%236366f1'/><rect x='7' y='16' width='4' height='9' rx='1' fill='white'/><rect x='14' y='11' width='4' height='14' rx='1' fill='white'/><rect x='21' y='7' width='4' height='18' rx='1' fill='white'/></svg>"
     />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
-        <span class="logo">◧</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30">
+            <rect width="32" height="32" rx="8" fill="#6366f1" />
+            <rect x="7" y="16" width="4" height="9" rx="1" fill="#fff" />
+            <rect x="14" y="11" width="4" height="14" rx="1" fill="#fff" />
+            <rect x="21" y="7" width="4" height="18" rx="1" fill="#fff" />
+          </svg>
+        </span>
         <div>
-          <h1>BI RAG Agent</h1>
-          <p class="tagline">Grounded answers from your documents <em>and</em> your SQL replica</p>
+          <div class="brand-title-row">
+            <h1>BI RAG Agent</h1>
+            <span class="env-badge">Live Demo</span>
+          </div>
+          <p class="tagline">Hybrid document retrieval + guarded text-to-SQL with verifiable citations</p>
         </div>
       </div>
-      <div class="status" id="status" data-state="unknown">
-        <span class="dot"></span>
-        <span id="status-text">checking…</span>
+
+      <nav class="main-nav" aria-label="Workspace views">
+        <button type="button" class="nav-tab active" data-view="workspace" id="nav-workspace">Ask Workspace</button>
+        <button type="button" class="nav-tab" data-view="analytics" id="nav-analytics">Analytics &amp; Traces</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="status" id="status" data-state="unknown" title="Checking backend health…">
+          <span class="dot"></span>
+          <span id="status-text">checking…</span>
+        </div>
+        <a class="top-link" href="./docs" target="_blank" rel="noopener noreferrer" title="Open Swagger API docs">API Docs</a>
+        <a
+          class="top-link"
+          id="github-link"
+          href="https://github.com/tejas-parjane/business-intelligent-rag-agent"
+          target="_blank"
+          rel="noopener noreferrer"
+          >GitHub</a
+        >
+        <button type="button" class="icon-btn" id="open-settings" title="Connection settings" aria-label="Connection settings">
+          ⚙
+        </button>
       </div>
     </header>
 
+    <section class="kpi-strip" aria-label="Corpus and quality metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Document Chunks</div>
+        <div class="kpi-value" id="kpi-chunks">—</div>
+        <div class="kpi-sub" id="kpi-chunks-sub">pgvector · hybrid index</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Table Row Embeddings</div>
+        <div class="kpi-value" id="kpi-rows">—</div>
+        <div class="kpi-sub" id="kpi-rows-sub">5 business tables</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Grounded Rate (7d)</div>
+        <div class="kpi-value" id="kpi-grounded">—</div>
+        <div class="kpi-sub" id="kpi-grounded-sub">from query traces</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg Answer Latency</div>
+        <div class="kpi-value" id="kpi-latency">—</div>
+        <div class="kpi-sub" id="kpi-latency-sub">end-to-end</div>
+      </div>
+    </section>
+
     <main>
-      <section class="panel" id="ask-panel">
-        <form id="ask-form" autocomplete="off">
-          <label class="sr-only" for="question">Ask a business question</label>
-          <textarea
-            id="question"
-            name="question"
-            rows="2"
-            maxlength="1000"
-            placeholder="e.g. Which EMEA customers have the highest refund rate?"
-            required
-          ></textarea>
-          <div class="controls">
-            <div class="chips" id="examples" aria-label="Example questions"></div>
-            <div class="actions">
-              <label class="toggle">
-                <input type="checkbox" id="include-debug" />
-                <span>show retrieval trace</span>
-              </label>
-              <button type="submit" id="ask-button">Ask</button>
+      <!-- ==================== VIEW: ASK WORKSPACE ==================== -->
+      <section id="view-workspace" class="view-section">
+        <div class="composer card">
+          <div class="composer-head">
+            <div>
+              <h2>Analyze your business data</h2>
+              <p class="muted">Ask in plain English. The agent retrieves passages, writes guarded SELECTs, or combines both.</p>
             </div>
+            <span class="kbd-hint">Ctrl / ⌘ + Enter to run</span>
           </div>
-        </form>
+          <form id="ask-form" autocomplete="off">
+            <label class="sr-only" for="question">Ask a business question</label>
+            <textarea
+              id="question"
+              name="question"
+              rows="2"
+              maxlength="4000"
+              placeholder="e.g. Which EMEA customers have the highest refund rate, and what does the refund policy say?"
+              required
+            ></textarea>
+
+            <div class="composer-options">
+              <div class="preset-group" id="mode-buttons" role="group" aria-label="Retrieval preset">
+                <button type="button" class="preset-btn active" data-preset="auto">Auto Agent</button>
+                <button type="button" class="preset-btn" data-preset="docs">Documents</button>
+                <button type="button" class="preset-btn" data-preset="tables">Business Tables</button>
+                <button type="button" class="preset-btn" data-preset="vector">Vector Only</button>
+                <button type="button" class="preset-btn" data-preset="keyword">Keyword Only</button>
+              </div>
+
+              <div class="tuning-row">
+                <label class="check-pill" title="Permit the text-to-SQL tool over business tables">
+                  <input type="checkbox" id="allow-sql" checked />
+                  <span>Allow SQL</span>
+                </label>
+                <label class="select-field">
+                  <span>Scope</span>
+                  <select id="source-kind">
+                    <option value="">All sources</option>
+                    <option value="document">Documents</option>
+                    <option value="table">Table rows</option>
+                  </select>
+                </label>
+                <label class="select-field">
+                  <span title="Hybrid weight α: 0 = pure keyword, 1 = pure vector">Hybrid α</span>
+                  <select id="alpha">
+                    <option value="">Auto</option>
+                    <option value="0.25">0.25</option>
+                    <option value="0.5">0.50</option>
+                    <option value="0.75">0.75</option>
+                    <option value="1">1.0 (vector)</option>
+                    <option value="0">0.0 (keyword)</option>
+                  </select>
+                </label>
+                <label class="select-field">
+                  <span>Top-K</span>
+                  <select id="top-k">
+                    <option value="">Default</option>
+                    <option value="4">4</option>
+                    <option value="6">6</option>
+                    <option value="12">12</option>
+                    <option value="20">20</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="composer-foot">
+              <p class="preset-desc" id="preset-desc">Agent chooses between document search and live SQL tools; hybrid α defaults to server config.</p>
+              <div class="composer-actions">
+                <button type="button" class="btn ghost" id="clear-question">Clear</button>
+                <button type="submit" class="btn primary" id="ask-button">Run Analysis</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <section class="example-library card" id="example-library" aria-label="Example questions by capability">
+          <div class="section-head compact">
+            <h3>Explore capabilities</h3>
+            <div class="chip-row" id="example-cats" role="tablist" aria-label="Example categories"></div>
+          </div>
+          <div class="example-grid" id="examples"></div>
+        </section>
+
+        <section id="answer-area" aria-live="polite"></section>
       </section>
 
-      <section id="answer-area" aria-live="polite"></section>
+      <!-- ==================== VIEW: ANALYTICS ==================== -->
+      <section id="view-analytics" class="view-section hidden">
+        <div class="section-head">
+          <div>
+            <h2>Production Quality &amp; Query Traces</h2>
+            <p class="muted">Live aggregates from PostgreSQL query logs — groundedness, refusals, strategy mix and per-candidate retrieval scores.</p>
+          </div>
+          <button type="button" class="btn ghost" id="refresh-analytics">↻ Refresh</button>
+        </div>
+
+        <div class="analytics-grid">
+          <div class="card stat-tile">
+            <div class="kpi-label">Queries (7 days)</div>
+            <div class="kpi-value" id="m-queries">—</div>
+            <div class="kpi-sub" id="m-window">rolling window</div>
+          </div>
+          <div class="card stat-tile">
+            <div class="kpi-label">Grounded Rate</div>
+            <div class="kpi-value ok-text" id="m-grounded-rate">—</div>
+            <div class="bar-track"><div class="bar-fill ok" id="bar-grounded"></div></div>
+          </div>
+          <div class="card stat-tile">
+            <div class="kpi-label">SQL Usage Rate</div>
+            <div class="kpi-value accent-text" id="m-sql-rate">—</div>
+            <div class="bar-track"><div class="bar-fill accent" id="bar-sql"></div></div>
+          </div>
+          <div class="card stat-tile">
+            <div class="kpi-label">Refusal / Error</div>
+            <div class="kpi-value" id="m-refusal-rate">—</div>
+            <div class="kpi-sub" id="m-error-sub">errors: —</div>
+          </div>
+        </div>
+
+        <div class="analytics-split">
+          <div class="card">
+            <div class="section-head compact"><h3>Strategy Mix</h3><span class="muted small" id="strategy-total"></span></div>
+            <div id="strategy-bars" class="strategy-bars"></div>
+          </div>
+
+          <div class="card trace-inspector-card" id="trace-inspector">
+            <div class="section-head compact">
+              <h3>Trace Inspector</h3>
+              <span class="muted small">Click a row below to inspect candidates</span>
+            </div>
+            <div id="trace-inspector-body" class="muted">Select any question from the recent query log to see every candidate chunk, vector vs. keyword scores and the SQL that ran.</div>
+          </div>
+        </div>
+
+        <div class="card logs-card">
+          <div class="section-head compact">
+            <h3>Recent Queries</h3>
+            <span class="muted small" id="logs-status">loading…</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table logs-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Question</th>
+                  <th>Strategy</th>
+                  <th>Grounded</th>
+                  <th>SQL</th>
+                  <th class="num">Cites</th>
+                  <th class="num">Confidence</th>
+                  <th class="num">Latency</th>
+                </tr>
+              </thead>
+              <tbody id="logs-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">
-      <details id="settings">
-        <summary>Connection settings</summary>
-        <div class="settings-body">
-          <label>
-            API base URL
-            <input type="url" id="api-base" placeholder="https://bi-rag-api.onrender.com" />
-          </label>
-          <p class="hint">
-            Saved in this browser. A trailing <code>/api/v1</code> is added automatically if missing.
-          </p>
-          <div class="settings-actions">
-            <button type="button" id="save-settings" class="ghost">Save &amp; re-check</button>
-            <button type="button" id="reset-settings" class="ghost">Reset to default</button>
-          </div>
+      <div class="footer-inner">
+        <span>
+          <strong>Stack:</strong> FastAPI · LangChain agent · hybrid vector + keyword (RRF) · guarded text-to-SQL ·
+          PostgreSQL + pgvector (Neon) · OpenRouter · Vercel
+        </span>
+        <div class="footer-links">
+          <button type="button" class="link-btn" id="footer-settings">Connection settings</button>
+          <a href="./openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI JSON</a>
+          <a href="./api/v1/traces" target="_blank" rel="noopener noreferrer">Raw traces API</a>
         </div>
-      </details>
-      <p class="build">
-        Backend: FastAPI · retrieval: hybrid vector + keyword · store: PostgreSQL + pgvector ·
-        SQL: allow-list guarded
-      </p>
+      </div>
     </footer>
+
+    <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal card">
+        <div class="section-head compact">
+          <h3 id="settings-title">Connection settings</h3>
+          <button type="button" class="icon-btn" id="close-settings" aria-label="Close settings">✕</button>
+        </div>
+        <p class="muted small">Defaults to the same origin (<code>window.location.origin</code>) on Vercel. Override here to point at another FastAPI backend.</p>
+        <label class="modal-field">
+          <span>API base URL</span>
+          <input type="url" id="api-base" placeholder="https://business-intelligent-rag-agent.vercel.app" />
+        </label>
+        <label class="modal-field">
+          <span>API key (optional, only for non-read-only backends)</span>
+          <input type="password" id="api-key" placeholder="Leave empty for read-only demo" autocomplete="off" />
+        </label>
+        <p class="hint">Saved in this browser's localStorage. A trailing <code>/api/v1</code> is added automatically if missing. You can also use <code>?api=...</code> in the URL.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" id="reset-settings">Reset to default</button>
+          <button type="button" class="btn primary" id="save-settings">Save &amp; re-check</button>
+        </div>
+      </div>
+    </div>
 
     <script src="./config.js"></script>
     <script src="./app.js"></script>

@@ -13,6 +13,7 @@ the model report the failure and try a different approach.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 from langchain_core.tools import StructuredTool
@@ -170,8 +171,9 @@ async def _query_business_data(question: str) -> str:
         f"Query executed ({result.row_count} row(s), {result.duration_ms} ms).\n"
         f"SQL used: {result.sql}\n\n"
         f"{table}\n\n"
-        "Attribute figures to [C1] and state that they come from live business data. "
-        "Mention the SQL-derived figures are computed values, not document text."
+        "State that SQL-derived figures come from live business data (computed values, "
+        "not document text). Do NOT attach [Cn] document markers to SQL figures unless "
+        "a retrieved passage [Cn] itself states that exact figure."
     )
 
 
@@ -218,12 +220,27 @@ def retrieved_chunk_ids() -> list[str]:
     return list(get_tool_context().get("document_chunks", []))
 
 
+def _json_safe(value: Any) -> Any:
+    """Render SQL scalar types (Decimal, datetime, UUID) into JSON primitives."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, Decimal):
+        return float(value)
+    return str(value)
+
+
 def sql_results_json() -> list[dict[str, Any]]:
+    """Expose SQL result rows (capped at 50) for the demo UI's table/chart view."""
     return [
         {
             "sql": r.sql,
             "row_count": r.row_count,
             "columns": r.columns,
+            "rows": [
+                {k: _json_safe(v) for k, v in row.items()}
+                for row in (r.rows or [])[:50]
+            ],
+            "duration_ms": r.duration_ms,
             "truncated": r.truncated,
             "error": r.error,
         }
