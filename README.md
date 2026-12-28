@@ -3,6 +3,8 @@
 A retrieval-augmented Business Intelligence agent that answers questions over **both**
 unstructured documents and a structured business replica, and cites its evidence.
 
+**Live demo:** [business-intelligent-rag-agent.vercel.app](https://business-intelligent-rag-agent.vercel.app/) (Vercel + Neon, read-only) · [API docs](https://business-intelligent-rag-agent.vercel.app/docs)
+
 - **Documents** (`.md`, `.txt`, `.pdf`, `.html`, `.csv`, `.docx`) are chunked, embedded
   and stored in PostgreSQL + pgvector alongside provenance.
 - **Business tables** are described into a catalog, queried with a guarded text-to-SQL

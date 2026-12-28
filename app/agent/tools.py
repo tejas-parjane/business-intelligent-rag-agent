@@ -49,7 +49,7 @@ def render_context(chunks: list[RetrievedChunk], max_chars: int = 9000) -> tuple
     used: list[str] = []
     budget = max_chars
     for index, chunk in enumerate(chunks, start=1):
-        citation_id = f"C{index}"
+        citation_id = index
         body = chunk.text.strip()
         if len(body) > budget:
             body = body[:budget].rsplit(" ", 1)[0] + "…"

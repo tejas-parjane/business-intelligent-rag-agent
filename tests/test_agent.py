@@ -153,6 +153,34 @@ def test_context_block_renders_citations() -> None:
     assert "108" in rendered
 
 
+def test_render_context_and_attach_citations_agree_on_ids() -> None:
+    """Rendered blocks must label passages [C1], [C2] so the model's markers resolve."""
+    from app.agent.citations import attach_citations
+    from app.agent.tools import render_context
+    from app.models.domain import RetrievedChunk
+
+    chunks = [
+        RetrievedChunk(
+            chunk_id=f"c{i}",
+            text=f"Evidence {i}.",
+            score=1.0,
+            source_kind=SourceKind.DOCUMENT,
+            source_uri=f"doc{i}.md",
+            title=f"Doc {i}",
+        )
+        for i in (1, 2)
+    ]
+    rendered, _ = render_context(chunks)
+    first_line = rendered.splitlines()[0]
+    assert first_line.startswith("[C1] "), first_line
+    assert "[CC1]" not in rendered
+
+    cleaned, citations, dangling = attach_citations("Claim [C1] and more [C2].", chunks)
+    assert len(citations) == 2
+    assert dangling == []
+    assert "[C1]" in cleaned and "[C2]" in cleaned
+
+
 def test_context_block_tolerates_empty_facts() -> None:
     from app.llm.prompts import CONTEXT_BLOCK_TEMPLATE
 

@@ -35,3 +35,8 @@ data/*
 !data/docs/*.md
 *.log
 eval_results/
+
+.vercel
+.env*
+.neon
+node_modules/
