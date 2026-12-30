@@ -397,17 +397,17 @@
       var label = String(row[labelCol] === null || row[labelCol] === undefined ? "—" : row[labelCol]);
       if (label.length > 26) label = label.slice(0, 25) + "…";
 
-      var t = svgEl("text", { x: 0, y: y + 15, fill: "#97a3ba", "font-size": "12", "font-family": "sans-serif" });
+      var t = svgEl("text", { x: 0, y: y + 15, fill: "#b8aa9c", "font-size": "12", "font-family": "sans-serif" });
       t.textContent = label;
       svg.appendChild(t);
 
-      var bg = svgEl("rect", { x: labelW, y: y + 2, width: barMaxW, height: 20, rx: 5, fill: "#1f2940" });
+      var bg = svgEl("rect", { x: labelW, y: y + 2, width: barMaxW, height: 20, rx: 5, fill: "#342c24" });
       svg.appendChild(bg);
 
-      var bar = svgEl("rect", { x: labelW, y: y + 2, width: barW, height: 20, rx: 5, fill: "#6366f1" });
+      var bar = svgEl("rect", { x: labelW, y: y + 2, width: barW, height: 20, rx: 5, fill: "#d97745" });
       svg.appendChild(bar);
 
-      var vt = svgEl("text", { x: labelW + barW + 8, y: y + 16, fill: "#e8edf7", "font-size": "11.5", "font-family": "monospace" });
+      var vt = svgEl("text", { x: labelW + barW + 8, y: y + 16, fill: "#f3ece4", "font-size": "11.5", "font-family": "monospace" });
       vt.textContent = formatNum(val);
       svg.appendChild(vt);
     });
